@@ -6,9 +6,13 @@ import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
+
 
 /** Traduz comandos VM para Assembly Hack. */
 public class CodeWriter implements AutoCloseable {
+    private static final Map<String, String> BASE =
+        Map.of("local", "LCL", "argument", "ARG", "this", "THIS", "that", "THAT");
 
     private final Writer out;
     private String fileName = "";
@@ -46,12 +50,57 @@ public class CodeWriter implements AutoCloseable {
     }
 
     public void writePush(String segment, int index) {
-        emit("// push " + segment + " " + index);
-        switch (segment) {
-            case "constant" -> emit("@" + index, "D=A");   // D = o próprio índice
-            default -> throw new IllegalArgumentException("segmento inválido: " + segment);
+    emit("// push " + segment + " " + index);
+    switch (segment) {
+        case "constant" -> {
+            checkIndex(segment, index, 32767);
+            emit("@" + index, "D=A");
         }
-        pushD();
+        case "local", "argument", "this", "that" -> {
+            checkIndex(segment, index, 32767);
+            emit("@" + index, "D=A", "@" + BASE.get(segment), "A=D+M", "D=M");   // D = RAM[base + i]
+        }
+        case "temp" -> {
+            checkIndex(segment, index, 7);
+            emit("@" + (5 + index), "D=M");
+        }
+        case "pointer" -> emit("@" + pointerSymbol(index), "D=M");
+        case "static" -> {
+            checkIndex(segment, index, 32767);
+            emit("@" + fileName + "." + index, "D=M");
+        }
+        default -> throw new IllegalArgumentException("segmento inválido: " + segment);
+    }
+    pushD();
+    }
+
+    public void writePop(String segment, int index) {
+    emit("// pop " + segment + " " + index);
+    switch (segment) {
+        case "local", "argument", "this", "that" -> {
+            checkIndex(segment, index, 32767);
+            // calcula o endereço de destino e guarda em R13 antes de desempilhar
+            emit("@" + index, "D=A", "@" + BASE.get(segment), "D=D+M", "@R13", "M=D");
+            popD();
+            emit("@R13", "A=M", "M=D");
+        }
+        case "temp" -> {
+            checkIndex(segment, index, 7);
+            popD();
+            emit("@" + (5 + index), "M=D");
+        }
+        case "pointer" -> {
+            String symbol = pointerSymbol(index);
+            popD();
+            emit("@" + symbol, "M=D");
+        }
+        case "static" -> {
+            checkIndex(segment, index, 32767);
+            popD();
+            emit("@" + fileName + "." + index, "M=D");
+        }
+        default -> throw new IllegalArgumentException("segmento inválido para pop: " + segment);
+    }
     }
 
     @Override
@@ -86,7 +135,7 @@ public class CodeWriter implements AutoCloseable {
             throw new UncheckedIOException(e);
         }
     }
-    
+
     /** eq/gt/lt: empilha -1 (verdadeiro) ou 0 (falso), com rótulos únicos por comparação. */
     private void comparison(String name, String jump) {
         int n = comparisonCount++;
@@ -99,5 +148,25 @@ public class CodeWriter implements AutoCloseable {
                 "(" + isTrue + ")",
                 "@SP", "A=M-1", "M=-1",                   // verdadeiro
                 "(" + end + ")");
+    }
+
+        /** Desempilha para D. */
+    private void popD() {
+        emit("@SP", "AM=M-1", "D=M");
+    }
+
+    private static String pointerSymbol(int index) {
+        return switch (index) {
+            case 0 -> "THIS";
+            case 1 -> "THAT";
+            default -> throw new IllegalArgumentException("pointer aceita apenas 0 ou 1, mas recebeu " + index);
+        };
+    }
+
+    private static void checkIndex(String segment, int index, int max) {
+        if (index < 0 || index > max) {
+            throw new IllegalArgumentException(
+                    "índice " + index + " fora do intervalo 0.." + max + " para '" + segment + "'");
+        }
     }
 }
