@@ -18,6 +18,7 @@ public class CodeWriter implements AutoCloseable {
     private String fileName = "";
     private int comparisonCount = 0;
     private String currentFunction = "";
+    private int callCount = 0;
     
     public CodeWriter(Path file) throws IOException {
         this(Files.newBufferedWriter(file, StandardCharsets.UTF_8));
@@ -130,6 +131,25 @@ public class CodeWriter implements AutoCloseable {
                 emit("M=0", "A=A+1"); 
             } emit("D=A", "@SP", "M=D");
         }
+    }
+
+    public void writeCall(String name, int nArgs) {
+        writeCallFrom(currentScope(), name, nArgs);
+    }
+
+    private void writeCallFrom(String caller, String name, int nArgs) {
+        checkIndex("call", nArgs, 32767 - 5);
+        String returnLabel = caller + "$ret." + callCount++;
+        emit("// call " + name + " " + nArgs, "@" + returnLabel, "D=A");
+        pushD(); // push retAddr
+        for (String segment : new String[] {"LCL", "ARG", "THIS", "THAT"}) {
+            emit("@" + segment, "D=M");
+            pushD(); // salva o estado do chamador
+        }
+        emit("@SP", "D=M", "@" + (5 + nArgs), "D=D-A", "@ARG", "M=D", // ARG = SP - 5 - nArgs
+                "@SP", "D=M", "@LCL", "M=D", // LCL = SP
+                "@" + name, "0;JMP", // goto f
+                "(" + returnLabel + ")");
     }
 
     @Override
