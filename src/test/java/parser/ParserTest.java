@@ -75,4 +75,32 @@ class ParserTest {
         p.advance();
         assertThrows(NoSuchElementException.class, p::advance);
     }
+
+    @Test
+    void classificaControleDeFluxo(@TempDir Path dir) throws IOException {
+        Parser p = parserOf(dir, "label LOOP", "goto LOOP", "if-goto END");
+        p.advance();
+        assertEquals(CommandType.C_LABEL, p.commandType());
+        assertEquals("LOOP", p.arg1());
+        p.advance();
+        assertEquals(CommandType.C_GOTO, p.commandType());
+        p.advance();
+        assertEquals(CommandType.C_IF, p.commandType());
+        assertEquals("END", p.arg1());
+    }
+
+    @Test
+    void classificaFunctionCallEReturn(@TempDir Path dir) throws IOException {
+        Parser p = parserOf(dir, "function Main.fib 2", "call Main.fib 1", "return");
+        p.advance();
+        assertEquals(CommandType.C_FUNCTION, p.commandType());
+        assertEquals("Main.fib", p.arg1());
+        assertEquals(2, p.arg2());
+        p.advance();
+        assertEquals(CommandType.C_CALL, p.commandType());
+        assertEquals(1, p.arg2());
+        p.advance();
+        assertEquals(CommandType.C_RETURN, p.commandType());
+        assertThrows(IllegalStateException.class, p::arg1);
+    }
 }

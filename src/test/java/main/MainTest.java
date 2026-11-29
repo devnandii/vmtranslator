@@ -45,4 +45,42 @@ class MainTest {
 
         assertFalse(Files.exists(dir.resolve("Bad.asm")));
     }
+
+    @Test
+    void diretorioComSysVmGeraBootstrapEUmUnicoAsm(@TempDir Path dir) throws IOException {
+        Path prog = Files.createDirectory(dir.resolve("Prog"));
+        Files.writeString(prog.resolve("Sys.vm"), "function Sys.init 0\nlabel END\ngoto END\n");
+        Files.writeString(prog.resolve("Main.vm"), "function Main.f 0\npush constant 1\nreturn\n");
+
+        Path asm = Main.translate(prog);
+
+        assertEquals(prog.resolve("Prog.asm"), asm);
+        String text = Files.readString(asm);
+        assertTrue(text.startsWith("// bootstrap\n@256\n"));
+        assertTrue(text.contains("(Main.f)") && text.contains("(Sys.init)"));
+        assertTrue(text.indexOf("(Main.f)") < text.indexOf("(Sys.init)"),
+                "ordem alfabética dos arquivos");
+    }
+
+    @Test
+    void diretorioSemSysVmNaoGeraBootstrap(@TempDir Path dir) throws IOException {
+        Files.writeString(dir.resolve("Foo.vm"), "push constant 1\n");
+        String text = Files.readString(Main.translate(dir));
+        assertFalse(text.contains("// bootstrap"));
+    }
+
+    @Test
+    void staticFicaSeparadoPorArquivo(@TempDir Path dir) throws IOException {
+        Files.writeString(dir.resolve("Class1.vm"), "push static 0\n");
+        Files.writeString(dir.resolve("Class2.vm"), "push static 0\n");
+
+        String text = Files.readString(Main.translate(dir));
+
+        assertTrue(text.contains("@Class1.0") && text.contains("@Class2.0"));
+    }
+
+    @Test
+    void diretorioSemArquivosVmFalha(@TempDir Path dir) {
+        assertThrows(IllegalArgumentException.class, () -> Main.translate(dir));
+    }
 }

@@ -3,6 +3,7 @@ package codewriter;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.io.StringWriter;
 import java.util.function.Consumer;
@@ -95,5 +96,78 @@ class CodeWriterTest {
         assertThrows(IllegalArgumentException.class, () -> generate(cw -> cw.writePush("pointer", 2)));
         assertThrows(IllegalArgumentException.class, () -> generate(cw -> cw.writePop("constant", 1)));
         assertThrows(IllegalArgumentException.class, () -> generate(cw -> cw.writePush("heap", 1)));
+    }
+
+    @Test
+    void rotulosSaoPrefixadosPelaFuncaoCorrente() {
+        String asm = generate(cw -> {
+            cw.writeFunction("Main.f", 0);
+            cw.writeLabel("LOOP");
+            cw.writeGoto("LOOP");
+            cw.writeFunction("Main.g", 0);
+            cw.writeLabel("LOOP");
+        });
+        assertTrue(asm.contains("(Main.f$LOOP)"));
+        assertTrue(asm.contains(lines("@Main.f$LOOP", "0;JMP")));
+        assertTrue(asm.contains("(Main.g$LOOP)"));
+    }
+
+    @Test
+    void ifGotoSaltaQuandoACondicaoNaoEZero() {
+        assertEquals(lines("// if-goto END", "@SP", "AM=M-1", "D=M", "@Foo$END", "D;JNE"),
+                generate(cw -> cw.writeIf("END")));
+    }
+
+    @Test
+    void functionComZeroVariaveisNaoEmpilhaNada() {
+        assertEquals(lines("// function Main.f 0", "(Main.f)"),
+                generate(cw -> cw.writeFunction("Main.f", 0)));
+    }
+
+    @Test
+    void functionZeraAsVariaveisLocais() {
+        assertEquals(lines("// function Main.f 2", "(Main.f)", "@SP", "A=M",
+                        "M=0", "A=A+1", "M=0", "A=A+1", "D=A", "@SP", "M=D"),
+                generate(cw -> cw.writeFunction("Main.f", 2)));
+    }
+
+    @Test
+    void callGeraRotuloDeRetornoUnicoPorChamada() {
+        String asm = generate(cw -> {
+            cw.writeFunction("Main.main", 0);
+            cw.writeCall("Main.f", 2);
+            cw.writeCall("Main.f", 2);
+        });
+        assertTrue(asm.contains("@Main.main$ret.0") && asm.contains("(Main.main$ret.0)"));
+        assertTrue(asm.contains("@Main.main$ret.1") && asm.contains("(Main.main$ret.1)"));
+        // ARG = SP - 5 - 2
+        assertTrue(asm.contains(lines("@SP", "D=M", "@7", "D=D-A", "@ARG", "M=D")));
+        assertTrue(asm.contains(lines("@Main.f", "0;JMP", "(Main.main$ret.0)")));
+    }
+
+    @Test
+    void callEmpilhaOsQuatroPonteirosDoChamador() {
+        String asm = generate(cw -> cw.writeCall("Main.f", 0));
+        int lcl = asm.indexOf("@LCL\nD=M");
+        int arg = asm.indexOf("@ARG\nD=M");
+        int self = asm.indexOf("@THIS\nD=M");
+        int that = asm.indexOf("@THAT\nD=M");
+        assertTrue(lcl >= 0 && lcl < arg && arg < self && self < that);
+    }
+
+    @Test
+    void returnLeOEnderecoDeRetornoAntesDeGravarOValor() {
+        String asm = generate(CodeWriter::writeReturn);
+        assertTrue(asm.indexOf("@R14\nM=D") < asm.indexOf("@ARG\nA=M\nM=D"));
+        assertTrue(asm.endsWith(lines("@R14", "A=M", "0;JMP")));
+    }
+
+    @Test
+    void bootstrapInicializaSPEChamaSysInit() {
+        String asm = generate(CodeWriter::writeInit);
+        assertTrue(asm.startsWith(lines("// bootstrap", "@256", "D=A", "@SP", "M=D")));
+        assertTrue(asm.contains("// call Sys.init 0"));
+        assertTrue(asm.contains(lines("@Sys.init", "0;JMP", "(Bootstrap$ret.0)")));
+        assertFalse(asm.contains("@Foo"));
     }
 }
