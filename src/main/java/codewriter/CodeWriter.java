@@ -137,6 +137,25 @@ public class CodeWriter implements AutoCloseable {
         writeCallFrom(currentScope(), name, nArgs);
     }
 
+    public void writeReturn() {
+        emit("// return",
+                "@LCL", "D=M", "@R13", "M=D", // endFrame = LCL
+                "@5", "A=D-A", "D=M", "@R14", "M=D"); // retAddr = *(endFrame - 5)
+        popD();
+        emit("@ARG", "A=M", "M=D", // *ARG = pop()
+                "@ARG", "D=M+1", "@SP", "M=D"); // SP = ARG + 1
+        for (String segment : new String[] {"THAT", "THIS", "ARG", "LCL"}) {
+            emit("@R13", "AM=M-1", "D=M", "@" + segment, "M=D"); // restaura o chamador
+        }
+        emit("@R14", "A=M", "0;JMP"); // goto retAddr
+    }
+
+    /** Bootstrap: SP = 256 e call Sys.init 0. */
+    public void writeInit() {
+        emit("// bootstrap", "@256", "D=A", "@SP", "M=D");
+        writeCallFrom("Bootstrap", "Sys.init", 0);
+    }
+
     private void writeCallFrom(String caller, String name, int nArgs) {
         checkIndex("call", nArgs, 32767 - 5);
         String returnLabel = caller + "$ret." + callCount++;
