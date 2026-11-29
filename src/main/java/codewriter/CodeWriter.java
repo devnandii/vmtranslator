@@ -17,6 +17,7 @@ public class CodeWriter implements AutoCloseable {
     private final Writer out;
     private String fileName = "";
     private int comparisonCount = 0;
+    private String currentFunction = "";
     
     public CodeWriter(Path file) throws IOException {
         this(Files.newBufferedWriter(file, StandardCharsets.UTF_8));
@@ -29,6 +30,7 @@ public class CodeWriter implements AutoCloseable {
     /** Nome do .vm corrente (sem extensão); será usado nos símbolos static. */
     public void setFileName(String name) {
         this.fileName = name;
+        this.currentFunction = "";
     }
 
     public void writeArithmetic(String command) {
@@ -103,6 +105,20 @@ public class CodeWriter implements AutoCloseable {
     }
     }
 
+    public void writeLabel(String label) {
+        emit("// label " + label, "(" + scopedLabel(label) + ")");
+    }
+
+    public void writeGoto(String label) {
+        emit("// goto " + label, "@" + scopedLabel(label), "0;JMP");
+    }
+
+    public void writeIf(String label) {
+        emit("// if-goto " + label);
+        popD();                                           // D = condição desempilhada
+        emit("@" + scopedLabel(label), "D;JNE");          // salta se for diferente de 0
+    }
+
     @Override
     public void close() throws IOException {
         out.close();
@@ -168,5 +184,14 @@ public class CodeWriter implements AutoCloseable {
             throw new IllegalArgumentException(
                     "índice " + index + " fora do intervalo 0.." + max + " para '" + segment + "'");
         }
+    }
+
+    private String currentScope() {
+        return currentFunction.isEmpty() ? fileName : currentFunction;
+    }
+
+    /** Rótulo no formato função$rótulo (fora de função, usa o nome do arquivo). */
+    private String scopedLabel(String label) {
+        return currentScope() + "$" + label;
     }
 }
