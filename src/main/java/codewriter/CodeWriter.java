@@ -119,6 +119,19 @@ public class CodeWriter implements AutoCloseable {
         emit("@" + scopedLabel(label), "D;JNE");          // salta se for diferente de 0
     }
 
+    public void writeFunction(String name, int nVars) { 
+        checkIndex("function", nVars, 32767); 
+        currentFunction = name; 
+        emit("// function " + name + " " + nVars, "(" + name + ")"); 
+        if (nVars > 0) {
+            // zera as nVars variáveis locais a partir de SP e avança SP de uma vez 
+            emit("@SP", "A=M"); 
+            for (int i = 0; i < nVars; i++) { 
+                emit("M=0", "A=A+1"); 
+            } emit("D=A", "@SP", "M=D");
+        }
+    }
+
     @Override
     public void close() throws IOException {
         out.close();
