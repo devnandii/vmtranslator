@@ -55,12 +55,34 @@ public class Parser {
         if (name.equals("pop")) {
             return CommandType.C_POP;
         }
+         if (name.equals("label")) {
+            return CommandType.C_LABEL;
+        }
+        if (name.equals("goto")) {
+            return CommandType.C_GOTO;
+        }
+        if (name.equals("if-goto")) {
+            return CommandType.C_IF;
+        }
+        if (name.equals("function")) {
+            return CommandType.C_FUNCTION;
+        }
+        if (name.equals("call")) {
+            return CommandType.C_CALL;
+        }
+        if (name.equals("return")) {
+            return CommandType.C_RETURN;
+        }
         throw new IllegalArgumentException("comando desconhecido: " + name);
     }
 
     /** Aritmético: o próprio comando (add). Push/pop: o segmento (local). */
-    public String arg1() {
-        if (commandType() == CommandType.C_ARITHMETIC) {
+   public String arg1() {
+        CommandType type = commandType();
+        if (type == CommandType.C_RETURN) {
+            throw new IllegalStateException("arg1() não se aplica a return");
+        }
+        if (type == CommandType.C_ARITHMETIC) {
             return current[0];
         }
         return current[1];
