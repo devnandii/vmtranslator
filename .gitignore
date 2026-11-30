@@ -1,3 +1,14 @@
+# Compilados
+bin/
+target/
+*.class
+
+# JUnit baixado manualmente
 lib/*.jar
 
-bin/
+# IDEs e sistema
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
